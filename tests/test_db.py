@@ -24,6 +24,20 @@ class TestCreateTables:
         """Calling create_tables twice must not raise."""
         await create_tables(engine)  # second call
 
+    async def test_hit_die_and_inspiration_columns_exist(
+        self, engine: AsyncEngine
+    ) -> None:
+        """Task #14 additive migration must add hit_die and inspiration."""
+
+        def _columns(conn):
+            inspector = inspect(conn)
+            return {col["name"] for col in inspector.get_columns("characters")}
+
+        async with engine.connect() as conn:
+            columns = await conn.run_sync(_columns)
+        assert "hit_die" in columns
+        assert "inspiration" in columns
+
 
 class TestCharacterModel:
     async def test_insert_and_retrieve_all_columns(
@@ -47,11 +61,13 @@ class TestCharacterModel:
                 charisma=8,
                 armor_class=16,
                 speed=25,
+                hit_die=10,
                 max_hp=52,
                 current_hp=52,
                 initiative=0,
                 proficiency_bonus=3,
                 passive_perception=11,
+                inspiration=1,
                 experience_points=6500,
             )
             session.add(char)
@@ -62,6 +78,8 @@ class TestCharacterModel:
         assert char.name == "Thorin"
         assert char.level == 5
         assert char.experience_points == 6500
+        assert char.hit_die == 10
+        assert char.inspiration == 1
 
     async def test_experience_points_defaults_to_zero(
         self, session_factory
@@ -109,11 +127,13 @@ class TestCharacterModel:
         assert char.charisma == 10
         assert char.armor_class == 10
         assert char.speed == 30
+        assert char.hit_die == 8
         assert char.max_hp == 1
         assert char.current_hp == 1
         assert char.initiative == 0
         assert char.proficiency_bonus == 2
         assert char.passive_perception == 10
+        assert char.inspiration == 0
 
     async def test_timestamps_set_on_insert(self, session_factory) -> None:
         """created_at and updated_at must be populated after insert."""

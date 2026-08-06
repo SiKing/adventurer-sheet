@@ -9,6 +9,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -53,6 +54,7 @@ class Character(Base):
     # --- Combat stats ---
     armor_class: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     speed: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    hit_die: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
     max_hp: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     current_hp: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
@@ -60,6 +62,7 @@ class Character(Base):
     initiative: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     proficiency_bonus: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
     passive_perception: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    inspiration: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     # --- Progression ---
     experience_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -89,7 +92,27 @@ def get_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]
 
 
 async def create_tables(engine: AsyncEngine) -> None:
-    """Create all tables defined in Base.metadata (no-op if they already exist)."""
+    """Create all tables defined in Base.metadata (no-op if they already exist).
+
+    Also applies lightweight, additive-only migrations for columns introduced
+    after the initial release (e.g. `hit_die`, `inspiration` — Task #14) via
+    idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements. This is
+    a deliberate ADR-011 decision to avoid introducing a full migration
+    framework (Alembic) for simple, non-destructive column additions — see
+    ARCHITECTURE.md.
+    """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(
+            text(
+                "ALTER TABLE characters "
+                "ADD COLUMN IF NOT EXISTS hit_die INTEGER NOT NULL DEFAULT 8"
+            )
+        )
+        await conn.execute(
+            text(
+                "ALTER TABLE characters "
+                "ADD COLUMN IF NOT EXISTS inspiration INTEGER NOT NULL DEFAULT 0"
+            )
+        )
 

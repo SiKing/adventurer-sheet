@@ -24,6 +24,7 @@ Initial project decisions made at inception, updated to reflect current state.
 | **Discord server** | Existing test server | No setup needed |
 | **Scaling priority** | Low usage, simplicity first | No need for horizontal scaling |
 | **Backup storage** | GitHub Releases | Zero cost, zero new accounts (see ADR-010) |
+| **Schema migrations** | Idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` (no Alembic) | Simple, additive-only column changes don't warrant a full migration framework (see ADR-011) |
 
 ---
 
@@ -328,3 +329,40 @@ is not a concern.
 - AWS S3 — requires new account setup
 - Cloudflare R2 — requires new account setup
 - Backblaze B2 — requires new account setup
+
+---
+
+## ADR-011: Schema Migrations — Idempotent `ALTER TABLE`, Not Alembic
+
+**Date:** 2026-08-06
+
+**Decision:** Schema changes that only *add* nullable-with-default columns
+(e.g. `hit_die`, `inspiration` for Task #14) are applied via idempotent
+`ALTER TABLE characters ADD COLUMN IF NOT EXISTS ... DEFAULT ...` statements
+executed inside `create_tables()`, immediately after
+`Base.metadata.create_all`. This runs automatically on every bot startup
+(dev and production) and is safe to run repeatedly.
+
+**Rationale:** `Base.metadata.create_all` only creates *missing tables* — it
+never alters existing tables, so a new ORM column is invisible to a
+production database until something runs `ALTER TABLE`. Introducing a full
+migration framework (Alembic) for a single-developer project with only
+additive, backward-compatible column changes would add meaningfully more
+process (migration scripts, version tracking tables, `alembic upgrade`
+deploy step) for very little benefit at this scale.
+
+**Why this is safe:**
+- `ADD COLUMN IF NOT EXISTS` is a no-op if the column already exists — safe
+  to run on every startup.
+- PostgreSQL backfills existing rows with the `DEFAULT` value as part of the
+  same statement (no table rewrite for simple defaults), so existing
+  production characters get `hit_die=8` and `inspiration=0` automatically.
+- New databases (fresh `create_all`) already have the columns from the ORM
+  model, so the `ALTER TABLE` is a harmless no-op there too.
+
+**Limitation:** This strategy only supports additive changes (new nullable
+or defaulted columns). Destructive changes (dropping/renaming columns,
+changing types, backfilling computed values per-row) would still need a
+one-off manual script or a real migration tool. If schema changes become
+frequent or destructive, revisit this decision and introduce Alembic.
+

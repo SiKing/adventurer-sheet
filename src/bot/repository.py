@@ -20,7 +20,16 @@ from bot.validators import (
     ability_modifier as _ability_modifier,
 )
 from bot.validators import (
+    default_hit_die as _default_hit_die,
+)
+from bot.validators import (
+    default_max_hp as _default_max_hp,
+)
+from bot.validators import (
     default_passive_perception as _default_passive_perception,
+)
+from bot.validators import (
+    default_speed as _default_speed,
 )
 from bot.validators import (
     proficiency_bonus as _proficiency_bonus,
@@ -56,12 +65,14 @@ class CharacterRepository:
         wisdom: int = 10,
         charisma: int = 10,
         armor_class: int = 10,
-        speed: int = 30,
-        max_hp: int = 1,
-        current_hp: int = 1,
+        speed: int | None = None,
+        hit_die: int | None = None,
+        max_hp: int | None = None,
+        current_hp: int | None = None,
         initiative: int | None = None,
         proficiency_bonus: int | None = None,
         passive_perception: int | None = None,
+        inspiration: int = 0,
         experience_points: int = 0,
     ) -> Character:
         """Insert a new character row and return the hydrated ORM object.
@@ -70,6 +81,14 @@ class CharacterRepository:
             CharacterAlreadyExistsError: if (owner_id, name) already exists.
         """
         # Compute derived defaults from supplied stats if not overridden.
+        if hit_die is None:
+            hit_die = _default_hit_die(char_class)
+        if speed is None:
+            speed = _default_speed(race)
+        if max_hp is None:
+            max_hp = _default_max_hp(hit_die)
+        if current_hp is None:
+            current_hp = max_hp
         if initiative is None:
             initiative = _ability_modifier(dexterity)
         if proficiency_bonus is None:
@@ -93,11 +112,13 @@ class CharacterRepository:
             charisma=charisma,
             armor_class=armor_class,
             speed=speed,
+            hit_die=hit_die,
             max_hp=max_hp,
             current_hp=current_hp,
             initiative=initiative,
             proficiency_bonus=proficiency_bonus,
             passive_perception=passive_perception,
+            inspiration=inspiration,
             experience_points=experience_points,
         )
 

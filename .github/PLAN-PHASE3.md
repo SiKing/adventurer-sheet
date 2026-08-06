@@ -22,10 +22,10 @@ Tasks are ordered by dependency — #10 must complete before #11.
 | Issue | Title | Branch | Depends On | Status |
 |-------|-------|--------|------------|--------|
 | [#10](https://github.com/SiKing/adventurer-sheet/issues/10) | Persistent storage (SQLite → PostgreSQL) | `feat/persistent-storage` | — | ✅ Complete |
-| [#11](https://github.com/SiKing/adventurer-sheet/issues/11) | Backup storage | `feat/backup-storage` | #10 | 🔄 In progress |
+| [#11](https://github.com/SiKing/adventurer-sheet/issues/11) | Backup storage | `feat/backup-storage` | #10 | ✅ Complete |
 | [#12](https://github.com/SiKing/adventurer-sheet/issues/12) | Modify stats (incremental edits) | `feat/modify-stats` | — | ✅ Complete |
 | [#13](https://github.com/SiKing/adventurer-sheet/issues/13) | Post character to chat | `feat/post-character` | — | ✅ Complete |
-| [#14](https://github.com/SiKing/adventurer-sheet/issues/14) | Combat Scores | `feat/combat-scores` | — | 🔲 Not started |
+| [#14](https://github.com/SiKing/adventurer-sheet/issues/14) | Combat Scores | `feat/combat-scores` | — | ✅ Complete |
 
 ---
 
@@ -260,7 +260,7 @@ jobs:
 **Branch:** `feat/backup-storage`
 **Version bump:** `0.2.1` → `0.2.2`
 **Depends on:** #10 (must be on PostgreSQL first)
-**Status:** 🔄 In progress
+**Status:** ✅ Complete
 
 ### Summary
 
@@ -346,6 +346,12 @@ Added `aiohttp~=3.13` for GitHub API calls.
 #### Step 7 — Documentation
 
 Update ARCHITECTURE.md, SETUP.md, copilot-instructions.md with backup details.
+
+**Status:** ✅ Complete. ARCHITECTURE.md (ADR-010), copilot-instructions.md,
+and README.md were updated in commit `271eee5`. SETUP.md was updated
+separately with a "Backup & Restore Setup" section covering the
+`PROD_DATABASE_URL` secret, `GITHUB_TOKEN` requirement, and manual
+backup/restore instructions.
 
 ### Setup Requirements
 
@@ -453,7 +459,8 @@ character resolution. The only difference from `/character view` is
 
 **Issue:** [#14](https://github.com/SiKing/adventurer-sheet/issues/14)
 **Branch:** `feat/combat-scores`
-**Version bump:** next patch from main
+**Version bump:** `0.2.5` → `0.2.6`
+**Status:** ✅ Complete
 
 ### Summary
 
@@ -471,6 +478,11 @@ defaults, a new `hit_die` column, and reformatted display.
 **Alembic note:** Since we're on PostgreSQL by this point, we may need a
 migration strategy. Options: manual `ALTER TABLE` or introduce Alembic. Decision
 to be made when this task begins.
+
+**Decision (resolved):** Manual, idempotent `ALTER TABLE ... ADD COLUMN IF NOT
+EXISTS ... DEFAULT ...` executed inside `create_tables()` on every startup —
+see **ADR-011**. Alembic was rejected as unnecessary overhead for a
+single-developer project with only additive column changes.
 
 #### Class hit die defaults (5e PHB)
 
@@ -523,36 +535,60 @@ Inspr 0  ·  Prof +2  ·  Percept 10
 This will need a new column `inspiration` (Integer, default 0) or the display
 will show a hardcoded 0. Decision to be confirmed.
 
+**Decision (resolved):** Added `inspiration` as a real, editable `Integer`
+column (default 0), backed by the same ADR-011 additive migration as
+`hit_die`, rather than hardcoding a `0` in the embed.
+
 ### Implementation Steps
 
-#### Step 1 — Add `hit_die` column and class/race defaults module
+#### Step 1 — Add `hit_die` column and class/race defaults module ✅
 
-- New file or section in `validators.py`: `CLASS_DEFAULTS` and `RACE_DEFAULTS`
-  lookup tables
+- **File:** `src/bot/validators.py` — added `CLASS_DEFAULTS` and
+  `RACE_DEFAULTS` lookup tables
 - New functions: `default_hit_die(char_class)`, `default_speed(race)`,
   `default_max_hp(hit_die)` (= hit_die value at level 1)
+- Added `hit_die` and `inspiration` to `EDITABLE_FIELDS` / `INTEGER_FIELDS`
+  (`hit_die` also in `POSITIVE_INT_FIELDS`)
 
-#### Step 2 — Database migration
+#### Step 2 — Database migration ✅
 
-- Add `hit_die` column to `Character` model
-- Add `inspiration` column if confirmed
-- Migration strategy TBD (Alembic vs manual ALTER TABLE)
+- Added `hit_die` (default 8) and `inspiration` (default 0) columns to the
+  `Character` model in `src/bot/db.py`
+- Migration strategy: idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
+  statements added to `create_tables()` — see **ADR-011**. Existing production
+  rows are backfilled with the column defaults automatically; no destructive
+  changes and no Alembic dependency introduced.
 
-#### Step 3 — Update `repository.py`
+#### Step 3 — Update `repository.py` ✅
 
-- `create()` computes `hit_die`, `speed`, and `max_hp` from class/race defaults
-- Add `hit_die` to editable fields
+- `create()` now computes `hit_die` (from `char_class`), `speed` (from
+  `race`), and `max_hp` (= `hit_die`) via the new validator functions when not
+  explicitly overridden
+- `current_hp` now defaults to `max_hp` (previously hardcoded to `1`) so a
+  freshly created character starts at full HP
+- `inspiration` defaults to `0`
+- `hit_die` and `inspiration` are both editable via `/character edit`
+  (already covered by the `EDITABLE_FIELDS` change in Step 1)
 
-#### Step 4 — Update `embeds.py`
+#### Step 4 — Update `embeds.py` ✅
 
-- Rename "Combat" → "Combat Scores"
-- Reformat to the specified layout
+- Renamed "Combat" → "Combat Scores"
+- Reformatted to the specified 3-line layout, verified byte-for-byte against
+  the plan's example output
 
-#### Step 5 — Tests
+#### Step 5 — Tests ✅
 
-- Validators: parametrised tests for all 12 classes and 9 races
-- Repository: test that create with known class/race sets correct defaults
-- Embeds: test new format output
+- `test_validators.py`: parametrised tests for all 12 classes and 9 races,
+  case-insensitivity, multiclass matching, and unknown-class/race fallbacks
+- `test_repository.py`: tests that `create()` computes `hit_die`/`speed`/
+  `max_hp`/`current_hp`/`inspiration` defaults from class/race, and that
+  explicit overrides still win
+- `test_db.py`: model-level column defaults, plus a migration test asserting
+  `hit_die`/`inspiration` exist after `create_tables()`
+- `test_embeds.py`: renamed field assertions, hit die (`d10`, `d6`) and
+  inspiration display tests
+- Full suite: 347 passed, 86.58% coverage (≥ 80% required), `ruff check`
+  clean
 
 ---
 
@@ -585,13 +621,34 @@ Each task must update:
 
 Phase 3 is complete when **all** of the following are true:
 
-- [ ] Issue #10: Bot runs on PostgreSQL in production (Railway) and locally (Docker)
-- [ ] Issue #11: Database can be backed up and restored from external storage
-- [ ] Issue #12: `/character edit` supports `+N`, `-N`, `=N` incremental edits
-- [ ] Issue #13: `/character post` sends public embed to channel
-- [ ] Issue #14: Combat Scores display class/race defaults with reformatted layout
-- [ ] All tasks pass `pytest --cov` with ≥ 80% coverage
-- [ ] All tasks pass `ruff check src/ tests/`
-- [ ] All documentation is updated and consistent
-- [ ] Dependency review completed (ADR-009)
+- [x] Issue #10: Bot runs on PostgreSQL in production (Railway) and locally (Docker)
+- [x] Issue #11: Database can be backed up and restored from external storage
+- [x] Issue #12: `/character edit` supports `+N`, `-N`, `=N` incremental edits
+- [x] Issue #13: `/character post` sends public embed to channel
+- [x] Issue #14: Combat Scores display class/race defaults with reformatted layout
+- [x] All tasks pass `pytest --cov` with ≥ 80% coverage
+- [x] All tasks pass `ruff check src/ tests/`
+- [x] All documentation is updated and consistent
+- [x] Dependency review completed (ADR-009)
+
+### Dependency Review (Task #14 / Phase 3 completion, 2026-08-06)
+
+Ran `pip list --outdated` per ADR-009:
+
+| Package | Was | Now | Type | Action |
+|---------|-----|-----|------|--------|
+| `ruff` | 0.15.9 | 0.16.1 | dev tool | Upgraded, re-ran lint — clean |
+| `pytest` | 9.0.3 | 9.1.1 | dev tool | Upgraded, re-ran suite — all pass |
+| `pytest-asyncio` | 1.3.0 | 1.4.0 | dev tool | Upgraded, re-ran suite — all pass |
+| `pytest-cov` | 7.1.0 | 7.1.0 | dev tool | Already current |
+| `aiohttp` | 3.13.5 | 3.14.3 | runtime (`~=3.13`) | Already within pin range; upgraded and verified |
+| `SQLAlchemy` | 2.0.49 | 2.0.51 | runtime (`~=2.0`) | Already within pin range; upgraded and verified |
+| `asyncpg` | — | — | runtime (`~=0.30`) | Already at latest |
+| `discord.py` | — | — | runtime (`~=2.4`) | Already at latest |
+
+`requirements.txt` pin ranges (`~=`) required no changes — both `aiohttp` and
+`SQLAlchemy` upgrades landed within their existing two-component compatible
+release ranges. `requirements-dev.txt` exact pins were bumped for `ruff`,
+`pytest`, and `pytest-asyncio`. Full suite re-verified after upgrade: 347
+passed, 86.58% coverage, `ruff check` clean.
 
