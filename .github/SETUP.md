@@ -158,6 +158,70 @@ After setup, verify everything works:
 
 ---
 
+## Backup & Restore Setup
+
+Database backups are stored as gzipped SQL dumps in GitHub Releases (see
+ADR-010). Backups run automatically once a month via GitHub Actions, and can
+also be run manually — either through GitHub Actions or from your local
+machine.
+
+### Prerequisites
+
+- `pg_dump` / `psql` client tools installed locally (matching the Postgres
+  major version used in production; PostgreSQL 18 client recommended)
+- A GitHub Personal Access Token (PAT) with `repo` scope (for local use) or
+  the default `GITHUB_TOKEN` (already available in GitHub Actions)
+
+### GitHub Actions secret (one-time setup)
+
+The `.github/workflows/backup.yml` workflow needs the production database
+connection string:
+
+1. Open the repo on GitHub → **Settings** → **Secrets and variables** →
+   **Actions**
+2. Click **"New repository secret"**
+3. Name: `PROD_DATABASE_URL`
+   Value: the Railway PostgreSQL connection URL (`postgresql://...`)
+4. `GITHUB_TOKEN` does **not** need to be added manually — GitHub Actions
+   provides it automatically, and the workflow already has
+   `permissions: contents: write` to create releases.
+
+### Running a backup manually
+
+**Via GitHub Actions:** Go to the **Actions** tab → **Database Backup**
+workflow → **Run workflow**.
+
+**Locally:**
+
+```bash
+export DATABASE_URL="postgresql://bot:bot@localhost:5432/adventurer_sheet"
+export GITHUB_TOKEN="<your-personal-access-token>"
+export GITHUB_REPOSITORY="SiKing/adventurer-sheet"
+
+python scripts/backup.py
+```
+
+### Restoring a backup
+
+```bash
+export DATABASE_URL="postgresql://bot:bot@localhost:5432/adventurer_sheet"
+export GITHUB_TOKEN="<your-personal-access-token>"
+export GITHUB_REPOSITORY="SiKing/adventurer-sheet"
+
+# List available backups
+python scripts/restore.py
+
+# Restore a specific backup
+python scripts/restore.py backup-2026-05-01T12-00-00.sql.gz
+```
+
+> **Warning:** Restoring runs `psql` against `DATABASE_URL` with `--clean
+> --if-exists` semantics baked into the dump — existing tables will be
+> dropped and recreated. Never point `DATABASE_URL` at production unless you
+> intend to overwrite it.
+
+---
+
 ## Troubleshooting
 
 | Problem | Solution |
@@ -169,4 +233,7 @@ After setup, verify everything works:
 | `RuntimeError: DISCORD_TOKEN is not set` | Make sure `.env` exists in the project root with `DISCORD_TOKEN=your-token` |
 | `connection refused` on port 5432 | Run `docker compose up -d` to start local PostgreSQL |
 | Tests fail with `asyncpg` connection errors | Ensure Postgres is running: `docker compose ps` |
+| `pg_dump: command not found` | Install the PostgreSQL client tools locally (e.g. `sudo apt install postgresql-client-18` or `brew install postgresql@18`) |
+| `scripts/backup.py` exits with `GITHUB_TOKEN is not set` | Export a GitHub PAT with `repo` scope, or run the backup via the **Actions** tab instead |
+| Backup workflow fails with `pg_dump: server version mismatch` | The workflow's installed client major version must match (or exceed) the Railway Postgres server version — update the version pinned in `backup.yml` |
 

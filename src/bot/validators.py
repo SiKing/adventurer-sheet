@@ -28,11 +28,13 @@ EDITABLE_FIELDS: frozenset[str] = frozenset(
         "charisma",
         "armor_class",
         "speed",
+        "hit_die",
         "max_hp",
         "current_hp",
         "initiative",
         "proficiency_bonus",
         "passive_perception",
+        "inspiration",
         "experience_points",
     }
 )
@@ -49,11 +51,13 @@ INTEGER_FIELDS: frozenset[str] = frozenset(
         "charisma",
         "armor_class",
         "speed",
+        "hit_die",
         "max_hp",
         "current_hp",
         "initiative",
         "proficiency_bonus",
         "passive_perception",
+        "inspiration",
         "experience_points",
     }
 )
@@ -70,6 +74,7 @@ POSITIVE_INT_FIELDS: frozenset[str] = frozenset(
         "charisma",
         "armor_class",
         "speed",
+        "hit_die",
         "max_hp",
         "current_hp",
         "proficiency_bonus",
@@ -255,4 +260,90 @@ def default_passive_perception(wisdom: int) -> int:
     Used to compute the initial default at character creation time only.
     """
     return 10 + ability_modifier(wisdom)
+
+
+# ---------------------------------------------------------------------------
+# Combat Scores — class/race default lookup tables (5e PHB)
+# ---------------------------------------------------------------------------
+
+# Hit die by class, keyed by lowercase class name. Matched with
+# `char_class.lower().startswith(name)` so multiclass strings like
+# "Fighter/Wizard" match on the first class.
+CLASS_DEFAULTS: dict[str, int] = {
+    "barbarian": 12,
+    "bard": 8,
+    "cleric": 8,
+    "druid": 8,
+    "fighter": 10,
+    "monk": 8,
+    "paladin": 10,
+    "ranger": 10,
+    "rogue": 8,
+    "sorcerer": 6,
+    "warlock": 8,
+    "wizard": 6,
+}
+
+# Fallback hit die for classes not in CLASS_DEFAULTS (e.g. homebrew classes).
+_DEFAULT_HIT_DIE = 8
+
+# Speed by race, keyed by lowercase race name. Matched with
+# `race.lower().startswith(name)`.
+RACE_DEFAULTS: dict[str, int] = {
+    "dwarf": 25,
+    "elf": 30,
+    "halfling": 25,
+    "human": 30,
+    "dragonborn": 30,
+    "gnome": 25,
+    "half-elf": 30,
+    "half-orc": 30,
+    "tiefling": 30,
+}
+
+# Fallback speed for races not in RACE_DEFAULTS (e.g. homebrew races).
+_DEFAULT_SPEED = 30
+
+
+def default_hit_die(char_class: str) -> int:
+    """Return the 5e PHB hit die for *char_class*.
+
+    Matches via `char_class.lower().startswith(name)` so multiclass strings
+    (e.g. "Fighter/Wizard") match on the first class. Falls back to 8 if no
+    class name matches.
+
+    Used to compute the initial default at character creation time only.
+    """
+    lowered = char_class.lower()
+    for name, hit_die in CLASS_DEFAULTS.items():
+        if lowered.startswith(name):
+            return hit_die
+    return _DEFAULT_HIT_DIE
+
+
+def default_speed(race: str) -> int:
+    """Return the 5e PHB walking speed (in feet) for *race*.
+
+    Matches via `race.lower().startswith(name)`. Falls back to 30 if no race
+    name matches.
+
+    Used to compute the initial default at character creation time only.
+    """
+    lowered = race.lower()
+    for name, speed in RACE_DEFAULTS.items():
+        if lowered.startswith(name):
+            return speed
+    return _DEFAULT_SPEED
+
+
+def default_max_hp(hit_die: int) -> int:
+    """Return the default max HP at character level 1.
+
+    Formula: HP at level 1 equals the hit die value (no CON modifier applied
+    — the player can adjust via `/character edit` once creation is complete).
+
+    Used to compute the initial default at character creation time only.
+    """
+    return hit_die
+
 

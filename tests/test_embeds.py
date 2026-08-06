@@ -29,11 +29,13 @@ def _make_character(**kwargs) -> SimpleNamespace:
         charisma=8,
         armor_class=16,
         speed=25,
+        hit_die=10,
         max_hp=52,
         current_hp=52,
         initiative=0,
         proficiency_bonus=3,
         passive_perception=11,
+        inspiration=0,
         experience_points=6500,
         created_at=datetime(2026, 4, 7, 12, 0, 0),
         updated_at=datetime(2026, 4, 7, 15, 30, 0),
@@ -48,8 +50,8 @@ def _ability_field(embed) -> str:
 
 
 def _combat_field(embed) -> str:
-    """Return the value of the 'Combat' field."""
-    return next(f for f in embed.fields if f.name == "Combat").value
+    """Return the value of the 'Combat Scores' field."""
+    return next(f for f in embed.fields if f.name == "Combat Scores").value
 
 
 class TestBuildCharacterEmbed:
@@ -248,10 +250,37 @@ class TestBuildCharacterEmbed:
         embed = build_character_embed(char)
         assert "11" in _combat_field(embed)
 
+    def test_combat_block_shows_hit_die(self) -> None:
+        char = _make_character(hit_die=10)
+        embed = build_character_embed(char)
+        assert "d10" in _combat_field(embed)
+
+    def test_combat_block_shows_hit_die_wizard(self) -> None:
+        char = _make_character(hit_die=6)
+        embed = build_character_embed(char)
+        assert "d6" in _combat_field(embed)
+
+    def test_combat_block_shows_inspiration(self) -> None:
+        char = _make_character(inspiration=1)
+        embed = build_character_embed(char)
+        assert "Inspr 1" in _combat_field(embed)
+
+    def test_combat_block_shows_inspiration_zero(self) -> None:
+        char = _make_character(inspiration=0)
+        embed = build_character_embed(char)
+        assert "Inspr 0" in _combat_field(embed)
+
+    def test_combat_field_renamed_to_combat_scores(self) -> None:
+        char = _make_character()
+        embed = build_character_embed(char)
+        names = [f.name for f in embed.fields]
+        assert "Combat Scores" in names
+        assert "Combat" not in names
+
     def test_combat_block_is_not_inline(self) -> None:
         char = _make_character()
         embed = build_character_embed(char)
-        field = next(f for f in embed.fields if f.name == "Combat")
+        field = next(f for f in embed.fields if f.name == "Combat Scores")
         assert field.inline is False
 
     # --- XP field ---

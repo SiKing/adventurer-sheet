@@ -4,11 +4,16 @@ import pytest
 
 from bot.errors import InvalidFieldError, InvalidValueError
 from bot.validators import (
+    CLASS_DEFAULTS,
     EDITABLE_FIELDS,
     INTEGER_FIELDS,
     POSITIVE_INT_FIELDS,
+    RACE_DEFAULTS,
     ability_modifier,
+    default_hit_die,
+    default_max_hp,
     default_passive_perception,
+    default_speed,
     parse_edit_value,
     proficiency_bonus,
     validate_ability_score,
@@ -147,11 +152,13 @@ class TestValidateFieldName:
             "charisma",
             "armor_class",
             "speed",
+            "hit_die",
             "max_hp",
             "current_hp",
             "initiative",
             "proficiency_bonus",
             "passive_perception",
+            "inspiration",
             "experience_points",
         ],
     )
@@ -256,6 +263,135 @@ class TestDefaultPassivePerception:
 
 
 # ---------------------------------------------------------------------------
+# CLASS_DEFAULTS / default_hit_die
+# ---------------------------------------------------------------------------
+
+
+class TestClassDefaults:
+    def test_is_dict(self) -> None:
+        assert isinstance(CLASS_DEFAULTS, dict)
+
+    def test_contains_all_twelve_phb_classes(self) -> None:
+        expected = {
+            "barbarian",
+            "bard",
+            "cleric",
+            "druid",
+            "fighter",
+            "monk",
+            "paladin",
+            "ranger",
+            "rogue",
+            "sorcerer",
+            "warlock",
+            "wizard",
+        }
+        assert set(CLASS_DEFAULTS) == expected
+
+
+class TestDefaultHitDie:
+    @pytest.mark.parametrize(
+        "char_class,expected",
+        [
+            ("Barbarian", 12),
+            ("Bard", 8),
+            ("Cleric", 8),
+            ("Druid", 8),
+            ("Fighter", 10),
+            ("Monk", 8),
+            ("Paladin", 10),
+            ("Ranger", 10),
+            ("Rogue", 8),
+            ("Sorcerer", 6),
+            ("Warlock", 8),
+            ("Wizard", 6),
+        ],
+    )
+    def test_known_classes(self, char_class: str, expected: int) -> None:
+        assert default_hit_die(char_class) == expected
+
+    def test_case_insensitive(self) -> None:
+        assert default_hit_die("fighter") == 10
+        assert default_hit_die("FIGHTER") == 10
+
+    def test_multiclass_matches_first_class(self) -> None:
+        assert default_hit_die("Fighter/Wizard") == 10
+
+    def test_unknown_class_falls_back_to_eight(self) -> None:
+        assert default_hit_die("Artificer") == 8
+
+    def test_empty_string_falls_back_to_eight(self) -> None:
+        assert default_hit_die("") == 8
+
+
+# ---------------------------------------------------------------------------
+# RACE_DEFAULTS / default_speed
+# ---------------------------------------------------------------------------
+
+
+class TestRaceDefaults:
+    def test_is_dict(self) -> None:
+        assert isinstance(RACE_DEFAULTS, dict)
+
+    def test_contains_all_nine_phb_races(self) -> None:
+        expected = {
+            "dwarf",
+            "elf",
+            "halfling",
+            "human",
+            "dragonborn",
+            "gnome",
+            "half-elf",
+            "half-orc",
+            "tiefling",
+        }
+        assert set(RACE_DEFAULTS) == expected
+
+
+class TestDefaultSpeed:
+    @pytest.mark.parametrize(
+        "race,expected",
+        [
+            ("Dwarf", 25),
+            ("Elf", 30),
+            ("Halfling", 25),
+            ("Human", 30),
+            ("Dragonborn", 30),
+            ("Gnome", 25),
+            ("Half-Elf", 30),
+            ("Half-Orc", 30),
+            ("Tiefling", 30),
+        ],
+    )
+    def test_known_races(self, race: str, expected: int) -> None:
+        assert default_speed(race) == expected
+
+    def test_case_insensitive(self) -> None:
+        assert default_speed("dwarf") == 25
+        assert default_speed("DWARF") == 25
+
+    def test_unknown_race_falls_back_to_thirty(self) -> None:
+        assert default_speed("Warforged") == 30
+
+    def test_empty_string_falls_back_to_thirty(self) -> None:
+        assert default_speed("") == 30
+
+
+# ---------------------------------------------------------------------------
+# default_max_hp
+# ---------------------------------------------------------------------------
+
+
+class TestDefaultMaxHp:
+    @pytest.mark.parametrize(
+        "hit_die,expected",
+        [(6, 6), (8, 8), (10, 10), (12, 12)],
+    )
+    def test_equals_hit_die(self, hit_die: int, expected: int) -> None:
+        assert default_max_hp(hit_die) == expected
+
+
+# ---------------------------------------------------------------------------
 # EDITABLE_FIELDS constant
 # ---------------------------------------------------------------------------
 
@@ -266,6 +402,10 @@ class TestEditableFields:
 
     def test_contains_expected_fields(self) -> None:
         for field in ("name", "level", "strength", "max_hp", "experience_points"):
+            assert field in EDITABLE_FIELDS
+
+    def test_contains_combat_scores_fields(self) -> None:
+        for field in ("hit_die", "inspiration"):
             assert field in EDITABLE_FIELDS
 
     def test_excludes_readonly_fields(self) -> None:
@@ -300,6 +440,15 @@ class TestFieldSets:
         """XP can be 0."""
         assert "experience_points" in INTEGER_FIELDS
         assert "experience_points" not in POSITIVE_INT_FIELDS
+
+    def test_hit_die_is_positive(self) -> None:
+        """Hit die must be ≥ 1 (a d0 makes no sense)."""
+        assert "hit_die" in POSITIVE_INT_FIELDS
+
+    def test_inspiration_is_integer_but_not_positive(self) -> None:
+        """Inspiration defaults to 0 and must allow 0."""
+        assert "inspiration" in INTEGER_FIELDS
+        assert "inspiration" not in POSITIVE_INT_FIELDS
 
 
 # ---------------------------------------------------------------------------

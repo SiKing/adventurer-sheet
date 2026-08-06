@@ -144,6 +144,142 @@ class TestCreate:
         )
         assert char.passive_perception == 12
 
+    # -- Combat Scores defaults (Task #14) --
+
+    async def test_create_computes_hit_die_from_class(
+        self, session_factory
+    ) -> None:
+        """Barbarian → hit_die 12."""
+        repo = make_repo(session_factory)
+        char = await repo.create(
+            owner_id="100000000000000001",
+            name="Grog",
+            char_class="Barbarian",
+            race="Half-Orc",
+            background="Outlander",
+            alignment="Chaotic Neutral",
+        )
+        assert char.hit_die == 12
+
+    async def test_create_hit_die_unknown_class_falls_back_to_eight(
+        self, session_factory
+    ) -> None:
+        repo = make_repo(session_factory)
+        char = await repo.create(
+            owner_id="100000000000000001",
+            name="Zil",
+            char_class="Artificer",
+            race="Gnome",
+            background="Guild Artisan",
+            alignment="Neutral Good",
+        )
+        assert char.hit_die == 8
+
+    async def test_create_computes_speed_from_race(self, session_factory) -> None:
+        """Elf → speed 30, Dwarf → speed 25."""
+        repo = make_repo(session_factory)
+        elf = await repo.create(
+            owner_id="100000000000000001",
+            name="Legolas",
+            char_class="Ranger",
+            race="Elf",
+            background="Outlander",
+            alignment="Chaotic Good",
+        )
+        assert elf.speed == 30
+
+        dwarf = await repo.create(
+            owner_id="100000000000000001",
+            name="Gimli",
+            char_class="Fighter",
+            race="Dwarf",
+            background="Soldier",
+            alignment="Lawful Good",
+        )
+        assert dwarf.speed == 25
+
+    async def test_create_speed_unknown_race_falls_back_to_thirty(
+        self, session_factory
+    ) -> None:
+        repo = make_repo(session_factory)
+        char = await repo.create(
+            owner_id="100000000000000001",
+            name="Kelek",
+            char_class="Wizard",
+            race="Warforged",
+            background="Sage",
+            alignment="Lawful Neutral",
+        )
+        assert char.speed == 30
+
+    async def test_create_computes_max_hp_from_hit_die(
+        self, session_factory
+    ) -> None:
+        """Wizard → hit_die 6 → max_hp defaults to 6."""
+        repo = make_repo(session_factory)
+        char = await repo.create(
+            owner_id="100000000000000001",
+            name="Gandalf",
+            char_class="Wizard",
+            race="Human",
+            background="Sage",
+            alignment="Neutral Good",
+        )
+        assert char.hit_die == 6
+        assert char.max_hp == 6
+
+    async def test_create_current_hp_defaults_to_max_hp(
+        self, session_factory
+    ) -> None:
+        repo = make_repo(session_factory)
+        char = await repo.create(
+            owner_id="100000000000000001",
+            name="Grog",
+            char_class="Barbarian",
+            race="Half-Orc",
+            background="Outlander",
+            alignment="Chaotic Neutral",
+        )
+        assert char.current_hp == char.max_hp == 12
+
+    async def test_create_inspiration_defaults_to_zero(
+        self, session_factory
+    ) -> None:
+        repo = make_repo(session_factory)
+        char = await _create_default(repo)
+        assert char.inspiration == 0
+
+    async def test_create_hit_die_explicit_override_wins(
+        self, session_factory
+    ) -> None:
+        """An explicitly-passed hit_die is not overridden by class defaults."""
+        repo = make_repo(session_factory)
+        char = await repo.create(
+            owner_id="100000000000000001",
+            name="Custom",
+            char_class="Wizard",
+            race="Human",
+            background="Sage",
+            alignment="Neutral Good",
+            hit_die=10,
+        )
+        assert char.hit_die == 10
+
+    async def test_create_speed_explicit_override_wins(
+        self, session_factory
+    ) -> None:
+        repo = make_repo(session_factory)
+        char = await repo.create(
+            owner_id="100000000000000001",
+            name="Custom",
+            char_class="Fighter",
+            race="Dwarf",
+            background="Soldier",
+            alignment="Lawful Good",
+            speed=35,
+        )
+        assert char.speed == 35
+
 
 # ---------------------------------------------------------------------------
 # get_by_name()

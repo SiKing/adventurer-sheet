@@ -85,19 +85,21 @@ def build_character_embed(character: Character) -> discord.Embed:
     )
     embed.add_field(name="Ability Scores", value=ability_block, inline=False)
 
-    # --- Combat stats — two rows of three, monospace table ---
+    # --- Combat Scores — three lines, monospace table ---
     init_sign = "+" if character.initiative >= 0 else ""
     combat_block = (
         "```\n"
         f"AC {character.armor_class}  ·  "
-        f"HP {character.current_hp}/{character.max_hp}  ·  "
-        f"Speed {character.speed} ft\n"
         f"Init {init_sign}{character.initiative}  ·  "
+        f"Speed {character.speed}ft\n"
+        f"HP {character.current_hp} / {character.max_hp}  ·  "
+        f"d{character.hit_die}\n"
+        f"Inspr {character.inspiration}  ·  "
         f"Prof +{character.proficiency_bonus}  ·  "
-        f"Pasve Perc {character.passive_perception}\n"
+        f"Percept {character.passive_perception}\n"
         "```"
     )
-    embed.add_field(name="Combat", value=combat_block, inline=False)
+    embed.add_field(name="Combat Scores", value=combat_block, inline=False)
 
     # --- XP ---
     embed.add_field(
